@@ -9,12 +9,15 @@ export async function readXrfFile(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const input = await sniffAndDecode(bytes);
   const estimated = input.shape.reduce((a, b) => a * b, 1) * (input.data.BYTES_PER_ELEMENT || 4);
-  if (estimated > MAX_UNCOMPRESSED_IMG_BYTES) throw new Error('Cubo oltre il limite di memoria del browser (400 MiB)');
+  if (estimated > MAX_UNCOMPRESSED_IMG_BYTES) throw memoryLimitError();
   const cube = rebinCube(validateCube(input.shape, input.data, input.energy), 512);
   if (input.mask) cube.mask = input.mask; // H×W uint8, invariant under channel rebin
   if (input.meta) cube.meta = input.meta;
   return cube;
 }
+
+// Distinct code so the UI can show the localized memory-limit message (app.js maps it to i18n).
+function memoryLimitError() { const e = new Error('Cubo aperto in RAM oltre il limite di memoria del browser (400 MiB)'); e.code = 'MEMORY_LIMIT'; return e; }
 
 // Dispatch on content (magic bytes), not on the extension: renamed files still work,
 // and a .h5 that is actually FITS is decoded as FITS.
@@ -46,7 +49,7 @@ async function readNpz(bytes) {
   const archive = unzipSync(bytes);
   const imageKey = Object.keys(archive).find(k=>k==='img.npy');
   if (!imageKey) throw new Error('NPZ missing required key img.npy');
-  if (archive[imageKey].byteLength > MAX_UNCOMPRESSED_IMG_BYTES) throw new Error('img exceeds 400 MiB limit for this browser prototype');
+  if (archive[imageKey].byteLength > MAX_UNCOMPRESSED_IMG_BYTES) throw memoryLimitError();
   const img = parseNpy(archive[imageKey]);
   if (img.shape.length !== 3) throw new Error('img.npy must have shape (H,W,C)');
   const eKey = Object.keys(archive).find(k=>k==='energy.npy');
@@ -74,7 +77,7 @@ async function readHdf5(bytes) {
     const shape = img.shape;
     if (!Array.isArray(shape) || shape.length !== 3) throw new Error('HDF5 /img must be (H,W,C)');
     const estimated = shape.reduce((a,b)=>a*b,1)*8;
-    if (estimated > MAX_UNCOMPRESSED_IMG_BYTES*2) throw new Error('HDF5 /img would require too much browser memory');
+    if (estimated > MAX_UNCOMPRESSED_IMG_BYTES*2) throw memoryLimitError();
     const data = img.value;
     let energy = null;
     if (handle.keys().includes('energy')) energy = handle.get('energy').value;

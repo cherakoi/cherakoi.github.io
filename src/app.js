@@ -249,7 +249,7 @@ el('demo-file').addEventListener('click', async () => {
 el('file').addEventListener('change',async event=>{
   const file=event.target.files?.[0];if(!file)return;
   message(t('reading',file.name));
-  try{const next=await readXrfFile(file);loadCube(next,file.name);}catch(error){message(t('errLoad',error.message),true);}
+  try{const next=await readXrfFile(file);loadCube(next,file.name);}catch(error){message(error.code==='MEMORY_LIMIT'?t('errMemoryLimit'):t('errLoad',error.message),true);}
   event.target.value='';
 });
 el('camera-start').addEventListener('click',async()=>{
